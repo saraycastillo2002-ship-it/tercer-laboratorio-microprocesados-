@@ -1,0 +1,401 @@
+Código Arduino: #include <OneWire.h> 
+
+#include <DallasTemperature.h> 
+
+#include <Wire.h> 
+
+#include <LiquidCrystal_I2C.h> 
+
+#include <SPI.h> 
+
+#include <SD.h> 
+
+ 
+
+// -------- Pines -------- 
+
+const int PIN_DS18B20 = 2; 
+
+const int PIN_SD_CS = 4; 
+
+ 
+
+const int PIN_LED_VERDE = 5; 
+
+const int PIN_LED_AMARILLO = 6; 
+
+const int PIN_LED_ROJO = 7; 
+
+ 
+
+// -------- Sensor -------- 
+
+OneWire oneWire(PIN_DS18B20); 
+
+DallasTemperature sensores(&oneWire); 
+
+ 
+
+// -------- LCD -------- 
+
+LiquidCrystal_I2C lcd(0x3F, 16, 2); 
+
+ 
+
+// -------- Variables globales -------- 
+
+unsigned long ultimaLectura = 0; 
+
+const unsigned long INTERVALO = 5000; // 5 segundos 
+
+ 
+
+int contadorLecturas = 0; 
+
+ 
+
+void setup() { 
+
+ 
+
+  Serial.begin(9600); 
+
+ 
+
+  // Inicializar LEDs 
+
+  pinMode(PIN_LED_VERDE, OUTPUT); 
+
+  pinMode(PIN_LED_AMARILLO, OUTPUT); 
+
+  pinMode(PIN_LED_ROJO, OUTPUT); 
+
+ 
+
+  // Inicializar sensor DS18B20 
+
+  sensores.begin(); 
+
+ 
+
+  // Inicializar LCD 
+
+  lcd.init(); 
+
+  lcd.backlight(); 
+
+ 
+
+  // Inicializar SD 
+
+  if (!SD.begin(PIN_SD_CS)) { 
+
+ 
+
+    Serial.println("Error al iniciar SD"); 
+
+ 
+
+    lcd.clear(); 
+
+    lcd.setCursor(0,0); 
+
+    lcd.print("Error SD"); 
+
+ 
+
+    while (true); 
+
+  } 
+
+ 
+
+  Serial.println("SD iniciada correctamente"); 
+
+ 
+
+  // Crear archivo si no existe 
+
+  if (!SD.exists("datos.csv")) { 
+
+ 
+
+    File archivo = SD.open("datos.csv", FILE_WRITE); 
+
+ 
+
+    if (archivo) { 
+
+ 
+
+      archivo.println("contador,temperatura,estado"); 
+
+ 
+
+      archivo.close(); 
+
+ 
+
+      Serial.println("Archivo CSV creado"); 
+
+    } 
+
+  } 
+
+ 
+
+  lcd.clear(); 
+
+  lcd.setCursor(0,0); 
+
+  lcd.print("Sistema listo"); 
+
+ 
+
+  delay(2000); 
+
+} 
+
+ 
+
+void loop() { 
+
+ 
+
+  if (millis() - ultimaLectura >= INTERVALO) { 
+
+ 
+
+    ultimaLectura = millis(); 
+
+ 
+
+    contadorLecturas++; 
+
+ 
+
+    float temp = leerTemperatura(); 
+
+ 
+
+    String estado = determinarEstado(temp); 
+
+ 
+
+    actualizarLCD(temp, estado); 
+
+ 
+
+    actualizarLEDs(estado); 
+
+ 
+
+    guardarEnSD(contadorLecturas, temp, estado); 
+
+ 
+
+    // Monitor serial 
+
+    Serial.print("Lectura #"); 
+
+    Serial.print(contadorLecturas); 
+
+ 
+
+    Serial.print(" | Temp: "); 
+
+    Serial.print(temp); 
+
+ 
+
+    Serial.print(" C | Estado: "); 
+
+    Serial.println(estado); 
+
+  } 
+
+} 
+
+ 
+
+// -------- Leer temperatura -------- 
+
+float leerTemperatura() { 
+
+ 
+
+  sensores.requestTemperatures(); 
+
+ 
+
+  return sensores.getTempCByIndex(0); 
+
+} 
+
+ 
+
+// -------- Determinar estado -------- 
+
+String determinarEstado(float temp) { 
+
+ 
+
+  if (temp >= 36.0 && temp <= 37.5) { 
+
+ 
+
+    return "Normal"; 
+
+  } 
+
+ 
+
+  else if ((temp >= 35.0 && temp < 36.0) || 
+
+           (temp > 37.5 && temp <= 38.5)) { 
+
+ 
+
+    return "Advertencia"; 
+
+  } 
+
+ 
+
+  else { 
+
+ 
+
+    return "Critico"; 
+
+  } 
+
+} 
+
+ 
+
+// -------- Actualizar LCD -------- 
+
+void actualizarLCD(float temp, String estado) { 
+
+ 
+
+  lcd.clear(); 
+
+ 
+
+  lcd.setCursor(0,0); 
+
+  lcd.print("Temp: "); 
+
+  lcd.print(temp); 
+
+  lcd.print(" C"); 
+
+ 
+
+  lcd.setCursor(0,1); 
+
+  lcd.print(estado); 
+
+} 
+
+ 
+
+// -------- Actualizar LEDs -------- 
+
+void actualizarLEDs(String estado) { 
+
+ 
+
+  digitalWrite(PIN_LED_VERDE, LOW); 
+
+  digitalWrite(PIN_LED_AMARILLO, LOW); 
+
+  digitalWrite(PIN_LED_ROJO, LOW); 
+
+ 
+
+  if (estado == "Normal") { 
+
+ 
+
+    digitalWrite(PIN_LED_VERDE, HIGH); 
+
+  } 
+
+ 
+
+  else if (estado == "Advertencia") { 
+
+ 
+
+    digitalWrite(PIN_LED_AMARILLO, HIGH); 
+
+  } 
+
+ 
+
+  else { 
+
+ 
+
+    digitalWrite(PIN_LED_ROJO, HIGH); 
+
+  } 
+
+} 
+
+ 
+
+// -------- Guardar en SD -------- 
+
+void guardarEnSD(int contador, float temp, String estado) { 
+
+ 
+
+  File archivo = SD.open("datos.csv", FILE_WRITE); 
+
+ 
+
+  if (archivo) { 
+
+ 
+
+    archivo.print(contador); 
+
+    archivo.print(","); 
+
+ 
+
+    archivo.print(temp); 
+
+    archivo.print(","); 
+
+ 
+
+    archivo.println(estado); 
+
+ 
+
+    archivo.close(); 
+
+ 
+
+    Serial.println("Datos guardados en SD"); 
+
+  } 
+
+ 
+
+  else { 
+
+ 
+
+    Serial.println("Error al abrir datos.csv"); 
+
+  } 
+
+} 
+
+ 
